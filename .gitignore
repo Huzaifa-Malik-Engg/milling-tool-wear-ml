@@ -1,0 +1,9 @@
+# Virtual environment: large and specific to one computer
+.venv/
+
+# Dataset: not ours to redistribute, and large
+data/
+
+# Files created automatically by Python and Jupyter
+__pycache__/
+.ipynb_checkpoints/
