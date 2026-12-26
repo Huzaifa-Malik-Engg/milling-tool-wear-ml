@@ -2,7 +2,8 @@
 
 **Self-study project.** A small, complete machine learning workflow on a public
 dataset, done to build and demonstrate basic familiarity with ML for process
-monitoring. All code is in the two notebooks in this repository.
+monitoring. All code is in the two notebooks in this repository. The code was written with AI assistance. All analysis decisions are
+documented and explained in this README.
 
 ## 1. Aim
 
@@ -33,6 +34,8 @@ and place `mill.mat` in the `data` folder.
   (time constant 8 ms) before sampling. They are energy envelopes, not raw
   signals. Raw AE (50 kHz and above) is not in the dataset.
 - VB was measured with a microscope on some runs only.
+- All six signals were recorded by one acquisition system at the same rate,
+  so they are already time-synchronised.
 
 ![Measured wear curves](figures/wear_curves.png)
 
@@ -214,13 +217,65 @@ towards continuous features. Permutation importance would be more robust.
 With 142 runs from 15 tools, a network with 593 parameters is a poor match. The
 random forest was the safer choice on this small tabular dataset.
 
+### 6.6 Sensor-group comparison
+
+The same three models, with identical settings and the same
+leave-one-tool-out validation, were trained on six input groups. Only the
+input group changes. The current group contains smcAC only, because smcDC
+was excluded for clipping (section 3).
+
+| Input group | Features | LR | RF | MLP (5 seeds) |
+|---|---|---|---|---|
+| AE only | 16 | 0.151 | 0.151 | 0.241 |
+| Vibration only | 16 | 0.232 | 0.164 | 0.324 |
+| Current only (smcAC) | 3 | 0.159 | 0.182 | 0.184 |
+| All sensors | 35 | 0.226 | 0.141 | 0.361 |
+| Process only | 4 | 0.130 | **0.080** | 0.161 |
+| All sensors + process | 39 | 0.206 | 0.133 | 0.373 |
+
+Pooled MAE in mm. Mean-only baseline: 0.201 mm. Per-fold results are in
+`03_sensor_groups.ipynb`.
+
+![Error by input group](figures/sensor_groups.png)
+
+Before running, the following rule was fixed: sensor fusion is counted as
+supported if, for the random forest, all sensors give a lower pooled MAE
+than the best single sensor group and are better in at least 10 of the 15
+folds. The best single group was chosen after seeing its test error, which
+favours the single sensor, so the test is conservative towards fusion.
+
+**Does fusing all sensors beat the best single sensor?**
+For the random forest, yes, slightly: 0.141 mm against 0.151 mm for AE
+alone, better in 11 of 15 folds (mean fold difference 0.018 mm). The gain
+is small and not statistically conclusive (a one-sided sign test gives
+p of about 0.06). For linear regression and the MLP, fusion was worse
+(better in 4 and 0 of 15 folds). With 142 runs, only the random forest
+coped with the larger, correlated feature set. Whether fusion helps
+depended on the model as much as on the sensors.
+
+**Does adding sensors to the process parameters help?**
+No. For all three models, adding sensor features to the process parameters
+increased the error. For the random forest, it helped in 1 of 15 folds only.
+
+**Does this agree with the feature importance in section 6.4?**
+Only partly. Summed importance ranks vibration first (0.46, against 0.39
+for AE and 0.15 for current), but AE alone gives the lowest error of the
+single groups. Importance shows which features a model used to fit its
+training data, not which features transfer to a new tool. Correlated
+features also share or take over each other's importance, and impurity
+importance is biased towards continuous features. The difference between
+AE alone and vibration alone (0.151 against 0.164 mm) is also small, so
+the ranking of single groups is uncertain.
+
 ## 7. Discussion
 
 In this dataset, cutting time and conditions predict tool wear better than the
 sensor features, and sensors did not improve on them. This is plausible: the
 experiment is highly controlled, with 8 fixed conditions repeated twice, so
 wear is quite predictable from time. Every held-out case also has a twin with
-the same conditions in the training data.
+the same conditions in the training data. A direct comparison of sensor groups (section 6.6) gave the same picture:
+fusing all sensors helped the random forest slightly, but no sensor group
+came close to the process parameters.
 
 This does not show that sensors are of little value in general. Sensor
 monitoring is most useful when the process varies in ways that are not known in
@@ -251,12 +306,20 @@ against simple baselines.
 - **Fixed window** of 9 s; entry and exit phases, which may also carry wear
   information, were not used.
 - **Feature importance** is impurity-based and computed on the training data.
+- **Simple feature-level fusion only.** Features from all sensors were
+  concatenated. The signals were already synchronised and sampled at one
+  rate, so the harder parts of real multi-sensor fusion (time alignment,
+  different sampling rates, calibration, missing sensors) were not
+  addressed. Decision-level fusion was not tested.
+- **Many comparisons.** Six groups and three models give 18 results from
+  15 tools. Small differences between them should not be over-interpreted.
 
 ## 9. Repository structure and how to run
 
 ```
 01_explore.ipynb    loading, inspection, cleaning, feature extraction
 02_models.ipynb     models, validation, results, figures
+03_sensor_groups.ipynb  sensor-group comparison (section 6.6)
 figures/            all figures in this README
 requirements.txt    package versions
 data/               place mill.mat here (not included)
